@@ -3,31 +3,105 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101827">
 <title>Crash Monitor</title>
 <style>
-body{font-family:Arial;background:#101827;color:white;padding:20px}
-textarea{width:100%;height:120px;font-size:18px}
-button{padding:14px;background:#22c55e;border:0;margin-top:12px;width:100%;font-size:17px}
-.box{background:#243247;padding:15px;margin-top:15px;border-radius:10px}
+*{box-sizing:border-box}body{margin:0;background:#101827;color:#f8fafc;font-family:Arial,sans-serif;padding:18px}
+main{max-width:680px;margin:auto}h1{margin:8px 0;color:#60a5fa}p{color:#cbd5e1;line-height:1.45}
+.card{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:16px;margin:14px 0}
+label{display:block;margin:12px 0 6px;color:#cbd5e1}input,select{width:100%;padding:13px;border-radius:9px;border:1px solid #475569;background:#0f172a;color:white;font-size:16px}
+button{width:100%;padding:14px;border:0;border-radius:9px;background:#2563eb;color:white;font-size:16px;font-weight:bold;margin-top:12px}
+button.secondary{background:#334155}button:disabled{opacity:.5}
+.small{font-size:13px;color:#94a3b8}.status{padding:10px;border-radius:8px;background:#0f172a;color:#cbd5e1;overflow-wrap:anywhere}
+.stat{font-size:25px;font-weight:bold;color:#f8fafc}.muted{color:#94a3b8}.round{display:flex;justify-content:space-between;gap:10px;padding:11px 0;border-bottom:1px solid #334155}.round:last-child{border:0}.mult{font-weight:bold;color:#38bdf8}
+.warning{border-left:4px solid #f59e0b}
 </style>
 </head>
-<body>
+<body><main>
 <h1>Crash Monitor</h1>
-<p>Entre les coefficients précédents, séparés par des virgules.</p>
-<textarea id="vals" placeholder="1.20, 2.50, 1.10, 3.00"></textarea>
-<button onclick="analyse()">Analyser</button>
-<div class="box" id="result">Les statistiques apparaîtront ici.</div>
-<p>Attention : Crash est aléatoire. Cet outil analyse seulement les résultats passés et ne prédit pas le prochain coefficient.</p>
+<p>Résultats Crash récupérés depuis GameData365, si le jeu correspondant est disponible dans ton abonnement.</p>
+<div class="card">
+<label for="key">Ta nouvelle clé API GameData365</label>
+<input id="key" type="password" autocomplete="off" placeholder="Colle ta clé ici (elle ne sera pas enregistrée)">
+<p class="small">La clé reste uniquement dans cette page pendant son ouverture. Ne l'envoie à personne et ne la publie pas sur GitHub.</p>
+<button id="connect">Connecter l'API</button>
+<div id="status" class="status" style="margin-top:12px">En attente de connexion.</div>
+</div>
+<div class="card" id="data" hidden>
+<label for="game">Jeu Crash détecté dans ton abonnement</label>
+<select id="game"></select>
+<button id="refresh">Actualiser les résultats</button>
+<div id="latest" style="margin-top:14px"></div>
+<div class="round"><span>Nombre de résultats chargés</span><strong id="count">—</strong></div>
+<div class="round"><span>Moyenne historique</span><strong id="avg">—</strong></div>
+<div class="round"><span>Plus bas / plus haut</span><strong id="range">—</strong></div>
+<h3>Dernières manches</h3>
+<div id="history"></div>
+</div>
+<div class="card warning">
+<strong>Important</strong>
+<p>Ce tableau affiche les résultats passés, pas une prédiction. Crash est aléatoire : aucun coefficient affiché ne garantit le prochain tour.</p>
+<p class="small">Il faut vérifier que le jeu détecté correspond bien au Crash de 1xBet Bénin. GameData365 ne garantit pas ici que cette table est celle de 1xBet.</p>
+</div>
+<p class="small">Source des données : GameData365 API. Les appels API consomment le quota de ta clé.</p>
+</main>
 <script>
-function analyse(){
-let n=document.getElementById('vals').value.split(/[,;\s]+/).map(Number).filter(x=>x>=1&&isFinite(x));
-if(!n.length){result.innerHTML="Entre des coefficients valides.";return;}
-let m=n.reduce((a,b)=>a+b,0)/n.length;
-result.innerHTML="Nombre de manches : "+n.length+
-"<br>Moyenne : "+m.toFixed(2)+"x"+
-"<br>Plus bas : "+Math.min(...n).toFixed(2)+"x"+
-"<br>Plus haut : "+Math.max(...n).toFixed(2)+"x";
+const API='https://api.gamedata365.com';
+const $=id=>document.getElementById(id);
+let key='', games=[];
+async function request(path){
+ const res=await fetch(API+path,{headers:{'X-API-Key':key}});
+ const data=await res.json().catch(()=>({}));
+ if(!res.ok||data.status==='error') throw new Error(data.message||data.error||('Erreur HTTP '+res.status));
+ return data;
 }
+function say(t){$('status').textContent=t;}
+$('connect').addEventListener('click',async()=>{
+ key=$('key').value.trim();
+ if(!key){say('Entre ta nouvelle clé API.');return;}
+ $('connect').disabled=true;say('Connexion et recherche des jeux Crash…');
+ try{
+  const meta=await request('/v1/meta');
+  const live=await request('/v1/crash/live');
+  games=live.games||[];
+  if(!games.length){$('data').hidden=true;say('Connexion réussie, mais aucun jeu Crash ne figure dans ton abonnement. Vérifie les jeux activés sur GameData365.');return;}
+  $('game').innerHTML='';
+  games.forEach((g,i)=>{const o=document.createElement('option');o.value=g.game_id;o.textContent=g.game_name+' — '+g.provider;$('game').appendChild(o);});
+  $('data').hidden=false;
+  const remaining=meta.usage&&meta.plan?(' Quota utilisé : '+meta.usage.requests+'/'+meta.plan.requests_per_month+'.'):'';
+  say('API connectée. '+games.length+' jeu(x) Crash trouvé(s).'+remaining);
+  await loadSelected();
+ }catch(e){say('Connexion impossible : '+e.message);}
+ finally{$('connect').disabled=false;}
+});
+async function loadSelected(){
+ const id=$('game').value;if(!id)return;
+ $('refresh').disabled=true;$('history').textContent='Chargement…';
+ try{
+  const [live,hist]=await Promise.all([
+   request('/v1/crash/live'),
+   request('/v1/crash/history?game='+encodeURIComponent(id)+'&limit=50')
+  ]);
+  const g=(live.games||[]).find(x=>x.game_id===id);
+  const rounds=hist.rounds||[];
+  $('latest').innerHTML=g&&g.latest?'<div class="small">Dernier résultat — '+new Date(g.latest.timestamp).toLocaleString('fr-FR')+'</div><div class="stat">'+Number(g.latest.multiplier).toFixed(2)+'x</div><div class="small">État : '+(g.stale?'données anciennes':'données récentes')+'</div>':'Aucun résultat live disponible.';
+  const vals=rounds.map(r=>Number(r.multiplier)).filter(v=>Number.isFinite(v)&&v>=1);
+  $('count').textContent=vals.length;
+  $('avg').textContent=vals.length?(vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(2)+'x':'—';
+  $('range').textContent=vals.length?Math.min(...vals).toFixed(2)+'x / '+Math.max(...vals).toFixed(2)+'x':'—';
+  $('history').innerHTML='';
+  rounds.forEach(r=>{
+   const el=document.createElement('div');el.className='round';
+   const date=r.timestamp?new Date(r.timestamp).toLocaleString('fr-FR'):'Date inconnue';
+   const m=Number(r.multiplier);
+   el.innerHTML='<span>'+date+'</span><strong class="mult">'+(Number.isFinite(m)?m.toFixed(2)+'x':'—')+'</strong>';
+   $('history').appendChild(el);
+  });
+  if(!rounds.length)$('history').textContent='Aucun historique retourné pour ce jeu.';
+ }catch(e){$('history').textContent='Erreur : '+e.message;}
+ finally{$('refresh').disabled=false;}
+}
+$('refresh').addEventListener('click',loadSelected);
+$('game').addEventListener('change',loadSelected);
 </script>
-</body>
-</html>
+</body></html>

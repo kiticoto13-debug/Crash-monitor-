@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crash Monitor</title>
+<style>
+body{font-family:Arial;background:#101827;color:white;padding:20px}
+textarea{width:100%;height:120px;font-size:18px}
+button{padding:14px;background:#22c55e;border:0;margin-top:12px;width:100%;font-size:17px}
+.box{background:#243247;padding:15px;margin-top:15px;border-radius:10px}
+</style>
+</head>
+<body>
+<h1>Crash Monitor</h1>
+<p>Entre les coefficients précédents, séparés par des virgules.</p>
+<textarea id="vals" placeholder="1.20, 2.50, 1.10, 3.00"></textarea>
+<button onclick="analyse()">Analyser</button>
+<div class="box" id="result">Les statistiques apparaîtront ici.</div>
+<p>Attention : Crash est aléatoire. Cet outil analyse seulement les résultats passés et ne prédit pas le prochain coefficient.</p>
+<script>
+function analyse(){
+let n=document.getElementById('vals').value.split(/[,;\s]+/).map(Number).filter(x=>x>=1&&isFinite(x));
+if(!n.length){result.innerHTML="Entre des coefficients valides.";return;}
+let m=n.reduce((a,b)=>a+b,0)/n.length;
+result.innerHTML="Nombre de manches : "+n.length+
+"<br>Moyenne : "+m.toFixed(2)+"x"+
+"<br>Plus bas : "+Math.min(...n).toFixed(2)+"x"+
+"<br>Plus haut : "+Math.max(...n).toFixed(2)+"x";
+}
+</script>
+</body>
+</html>

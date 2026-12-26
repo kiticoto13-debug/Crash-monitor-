@@ -1,107 +1,18 @@
 <!DOCTYPE html>
-<html lang="fr">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#101827">
-<title>Crash Monitor</title>
+<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101827"><title>Lucky Jet Monitor</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#101827;color:#f8fafc;font-family:Arial,sans-serif;padding:18px}
-main{max-width:680px;margin:auto}h1{margin:8px 0;color:#60a5fa}p{color:#cbd5e1;line-height:1.45}
-.card{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:16px;margin:14px 0}
-label{display:block;margin:12px 0 6px;color:#cbd5e1}input,select{width:100%;padding:13px;border-radius:9px;border:1px solid #475569;background:#0f172a;color:white;font-size:16px}
-button{width:100%;padding:14px;border:0;border-radius:9px;background:#2563eb;color:white;font-size:16px;font-weight:bold;margin-top:12px}
-button.secondary{background:#334155}button:disabled{opacity:.5}
-.small{font-size:13px;color:#94a3b8}.status{padding:10px;border-radius:8px;background:#0f172a;color:#cbd5e1;overflow-wrap:anywhere}
-.stat{font-size:25px;font-weight:bold;color:#f8fafc}.muted{color:#94a3b8}.round{display:flex;justify-content:space-between;gap:10px;padding:11px 0;border-bottom:1px solid #334155}.round:last-child{border:0}.mult{font-weight:bold;color:#38bdf8}
-.warning{border-left:4px solid #f59e0b}
-</style>
-</head>
-<body><main>
-<h1>Crash Monitor</h1>
-<p>Résultats Crash récupérés depuis GameData365, si le jeu correspondant est disponible dans ton abonnement.</p>
-<div class="card">
-<label for="key">Ta nouvelle clé API GameData365</label>
-<input id="key" type="password" autocomplete="off" placeholder="Colle ta clé ici (elle ne sera pas enregistrée)">
-<p class="small">La clé reste uniquement dans cette page pendant son ouverture. Ne l'envoie à personne et ne la publie pas sur GitHub.</p>
-<button id="connect">Connecter l'API</button>
-<div id="status" class="status" style="margin-top:12px">En attente de connexion.</div>
-</div>
-<div class="card" id="data" hidden>
-<label for="game">Jeu Crash détecté dans ton abonnement</label>
-<select id="game"></select>
-<button id="refresh">Actualiser les résultats</button>
-<div id="latest" style="margin-top:14px"></div>
-<div class="round"><span>Nombre de résultats chargés</span><strong id="count">—</strong></div>
-<div class="round"><span>Moyenne historique</span><strong id="avg">—</strong></div>
-<div class="round"><span>Plus bas / plus haut</span><strong id="range">—</strong></div>
-<h3>Dernières manches</h3>
-<div id="history"></div>
-</div>
-<div class="card warning">
-<strong>Important</strong>
-<p>Ce tableau affiche les résultats passés, pas une prédiction. Crash est aléatoire : aucun coefficient affiché ne garantit le prochain tour.</p>
-<p class="small">Il faut vérifier que le jeu détecté correspond bien au Crash de 1xBet Bénin. GameData365 ne garantit pas ici que cette table est celle de 1xBet.</p>
-</div>
-<p class="small">Source des données : GameData365 API. Les appels API consomment le quota de ta clé.</p>
-</main>
-<script>
-const API='https://api.gamedata365.com';
-const $=id=>document.getElementById(id);
-let key='', games=[];
-async function request(path){
- const res=await fetch(API+path,{headers:{'X-API-Key':key}});
- const data=await res.json().catch(()=>({}));
- if(!res.ok||data.status==='error') throw new Error(data.message||data.error||('Erreur HTTP '+res.status));
- return data;
-}
-function say(t){$('status').textContent=t;}
-$('connect').addEventListener('click',async()=>{
- key=$('key').value.trim();
- if(!key){say('Entre ta nouvelle clé API.');return;}
- $('connect').disabled=true;say('Connexion et recherche des jeux Crash…');
- try{
-  const meta=await request('/v1/meta');
-  const live=await request('/v1/crash/live');
-  games=live.games||[];
-  if(!games.length){$('data').hidden=true;say('Connexion réussie, mais aucun jeu Crash ne figure dans ton abonnement. Vérifie les jeux activés sur GameData365.');return;}
-  $('game').innerHTML='';
-  games.forEach((g,i)=>{const o=document.createElement('option');o.value=g.game_id;o.textContent=g.game_name+' — '+g.provider;$('game').appendChild(o);});
-  $('data').hidden=false;
-  const remaining=meta.usage&&meta.plan?(' Quota utilisé : '+meta.usage.requests+'/'+meta.plan.requests_per_month+'.'):'';
-  say('API connectée. '+games.length+' jeu(x) Crash trouvé(s).'+remaining);
-  await loadSelected();
- }catch(e){say('Connexion impossible : '+e.message);}
- finally{$('connect').disabled=false;}
-});
-async function loadSelected(){
- const id=$('game').value;if(!id)return;
- $('refresh').disabled=true;$('history').textContent='Chargement…';
- try{
-  const [live,hist]=await Promise.all([
-   request('/v1/crash/live'),
-   request('/v1/crash/history?game='+encodeURIComponent(id)+'&limit=50')
-  ]);
-  const g=(live.games||[]).find(x=>x.game_id===id);
-  const rounds=hist.rounds||[];
-  $('latest').innerHTML=g&&g.latest?'<div class="small">Dernier résultat — '+new Date(g.latest.timestamp).toLocaleString('fr-FR')+'</div><div class="stat">'+Number(g.latest.multiplier).toFixed(2)+'x</div><div class="small">État : '+(g.stale?'données anciennes':'données récentes')+'</div>':'Aucun résultat live disponible.';
-  const vals=rounds.map(r=>Number(r.multiplier)).filter(v=>Number.isFinite(v)&&v>=1);
-  $('count').textContent=vals.length;
-  $('avg').textContent=vals.length?(vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(2)+'x':'—';
-  $('range').textContent=vals.length?Math.min(...vals).toFixed(2)+'x / '+Math.max(...vals).toFixed(2)+'x':'—';
-  $('history').innerHTML='';
-  rounds.forEach(r=>{
-   const el=document.createElement('div');el.className='round';
-   const date=r.timestamp?new Date(r.timestamp).toLocaleString('fr-FR'):'Date inconnue';
-   const m=Number(r.multiplier);
-   el.innerHTML='<span>'+date+'</span><strong class="mult">'+(Number.isFinite(m)?m.toFixed(2)+'x':'—')+'</strong>';
-   $('history').appendChild(el);
-  });
-  if(!rounds.length)$('history').textContent='Aucun historique retourné pour ce jeu.';
- }catch(e){$('history').textContent='Erreur : '+e.message;}
- finally{$('refresh').disabled=false;}
-}
-$('refresh').addEventListener('click',loadSelected);
-$('game').addEventListener('change',loadSelected);
-</script>
-</body></html>
+*{box-sizing:border-box}body{margin:0;padding:18px;background:#101827;color:#f8fafc;font-family:Arial,sans-serif}main{max-width:700px;margin:auto}h1{color:#7dd3fc;margin-bottom:4px}p{line-height:1.45;color:#cbd5e1}.card{background:#1e293b;border:1px solid #334155;border-radius:14px;padding:16px;margin:14px 0}label{display:block;margin:12px 0 6px;color:#cbd5e1}input{width:100%;padding:13px;border:1px solid #475569;border-radius:9px;background:#0f172a;color:white;font-size:16px}button{width:100%;padding:14px;margin-top:12px;border:0;border-radius:9px;background:#0284c7;color:white;font-size:16px;font-weight:bold}.status{padding:10px;background:#0f172a;border-radius:8px;color:#cbd5e1;overflow-wrap:anywhere}.small{font-size:13px;color:#94a3b8}.stat{font-size:27px;font-weight:bold;color:#7dd3fc}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tile{background:#0f172a;border-radius:10px;padding:12px}.tile b{display:block;font-size:21px;margin-top:5px}.round{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid #334155}.mult{font-weight:bold;color:#7dd3fc}.warning{border-left:4px solid #f59e0b}
+</style></head><body><main>
+<h1>Lucky Jet Monitor ✈️</h1><p>Suivi des manches Lucky Jet (1win Games) et analyse statistique des résultats passés.</p>
+<div class="card"><label for="key">Clé API GameData365</label><input id="key" type="password" autocomplete="off" placeholder="Colle ta clé API ici"><p class="small">La clé est utilisée dans cette page et n'est pas enregistrée. Ne la partage pas. Sur un site public, une clé saisie peut être visible dans les outils réseau du navigateur : utilise une clé limitée et révocable.</p><button id="connect">Connecter Lucky Jet</button><div id="status" class="status" style="margin-top:12px">En attente de connexion.</div></div>
+<section id="panel" class="card" hidden><button id="refresh">Actualiser les résultats</button><h3>Dernière manche</h3><div id="latest" class="stat">—</div><div id="when" class="small"></div><h3>Statistiques historiques</h3><div class="grid"><div class="tile">Manches analysées<b id="count">—</b></div><div class="tile">Moyenne<b id="avg">—</b></div><div class="tile">Médiane<b id="median">—</b></div><div class="tile">Min / Max<b id="range">—</b></div></div><h3>Fréquence observée</h3><div id="freq"></div><h3>20 dernières manches</h3><div id="history"></div></section>
+<div class="card warning"><b>À savoir</b><p>Les fréquences, moyennes et médianes décrivent uniquement les manches passées. Elles ne prédisent pas le prochain multiplicateur. Si chaque manche est indépendante, une série récente ne rend pas un gros coefficient « dû ».</p><p class="small">Les données doivent être celles de Lucky Jet / 1win Games dans ton forfait GameData365. Cela ne prouve pas qu'elles proviennent directement de ta session 1win.</p></div>
+</main><script>
+const API='https://api.gamedata365.com', $=id=>document.getElementById(id);let apiKey='';
+async function req(path){const r=await fetch(API+path,{headers:{'X-API-Key':apiKey}});const d=await r.json().catch(()=>({}));if(!r.ok||d.status==='error')throw Error(d.message||d.error||('HTTP '+r.status));return d}
+function message(t){$('status').textContent=t}
+function median(a){const s=[...a].sort((x,y)=>x-y),m=Math.floor(s.length/2);return s.length?(s.length%2?s[m]:(s[m-1]+s[m])/2):NaN}
+async function connect(){apiKey=$('key').value.trim();if(!apiKey){message('Entre ta clé API.');return} $('connect').disabled=true;message('Recherche de Lucky Jet…');try{const d=await req('/v1/crash/live');const game=(d.games||[]).find(g=>g.game_id==='lucky_jet'&&g.provider==='1win_games');if(!game){$('panel').hidden=true;message('Lucky Jet (1win Games) absent de ton forfait API. Active précisément ce jeu dans ton forfait GameData365, puis réessaie.');return}$('panel').hidden=false;message('Lucky Jet détecté — fournisseur 1win Games.');await refresh()}catch(e){message('Erreur API : '+e.message)}finally{$('connect').disabled=false}}
+async function refresh(){$('refresh').disabled=true;try{const [live,h]=await Promise.all([req('/v1/crash/live'),req('/v1/crash/history?game=lucky_jet&limit=50')]);const g=(live.games||[]).find(x=>x.game_id==='lucky_jet'&&x.provider==='1win_games');if(!g)throw Error('Lucky Jet absent de la réponse live.');const r=h.rounds||[],v=r.map(x=>Number(x.multiplier)).filter(x=>Number.isFinite(x)&&x>=1);$('latest').textContent=g.latest&&Number.isFinite(Number(g.latest.multiplier))?Number(g.latest.multiplier).toFixed(2)+'x':'Pas de résultat';$('when').textContent=g.latest?'Manche terminée : '+new Date(g.latest.timestamp).toLocaleString('fr-FR')+(g.stale?' · données anciennes':' · données récentes'):'';$('count').textContent=v.length;$('avg').textContent=v.length?(v.reduce((a,b)=>a+b,0)/v.length).toFixed(2)+'x':'—';$('median').textContent=v.length?median(v).toFixed(2)+'x':'—';$('range').textContent=v.length?Math.min(...v).toFixed(2)+'x / '+Math.max(...v).toFixed(2)+'x':'—';const bins=[['1.00–1.49x',1,1.5],['1.50–1.99x',1.5,2],['2.00–4.99x',2,5],['5.00–9.99x',5,10],['10x et plus',10,Infinity]];$('freq').innerHTML='';bins.forEach(([name,lo,hi])=>{const n=v.filter(x=>x>=lo&&x<hi).length,p=v.length?100*n/v.length:0;const el=document.createElement('div');el.className='round';el.innerHTML='<span>'+name+'</span><b>'+n+' ('+p.toFixed(1)+'%)</b>';$('freq').appendChild(el)});$('history').innerHTML='';r.slice(0,20).forEach(x=>{const el=document.createElement('div');el.className='round';el.innerHTML='<span>'+new Date(x.timestamp).toLocaleString('fr-FR')+'</span><b class="mult">'+Number(x.multiplier).toFixed(2)+'x</b>';$('history').appendChild(el)});if(!v.length)$('history').textContent='Aucun historique disponible.';message('Données actualisées. '+(g.stale?'Attention : le flux semble ancien.':'Flux actif.'))}catch(e){message('Erreur : '+e.message)}finally{$('refresh').disabled=false}}
+$('connect').addEventListener('click',connect);$('refresh').addEventListener('click',refresh);
+</script></body></html>
